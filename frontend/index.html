@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Find the best LeaderGPU compute configuration for your AI, rendering, or HPC workload.">
+  <title>Compute Compass — LeaderGPU configuration finder</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="#top" aria-label="Compute Compass home">
+      <span class="brand-mark">CC</span>
+      <span>Compute Compass</span>
+    </a>
+    <nav>
+      <a href="#finder">Finder</a>
+      <a href="#catalog">Catalog</a>
+      <a class="nav-cta" href="data/leadergpu_offers.csv">Download CSV</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">Independent configuration explorer</p>
+        <h1>Describe the job.<br><span>Find the machine.</span></h1>
+        <p class="lede">Turn model size, workload shape, and budget into a ranked LeaderGPU shortlist. No account, no opaque quote form.</p>
+        <a class="primary-button" href="#finder">Configure a workload <span>↓</span></a>
+      </div>
+      <div class="hero-panel" aria-label="Catalog overview">
+        <div class="signal-grid"></div>
+        <div class="stat">
+          <span id="hero-offer-count">—</span>
+          <small>GPU families indexed</small>
+        </div>
+        <div class="stat">
+          <span id="hero-price-range">—</span>
+          <small>observed monthly range</small>
+        </div>
+        <div class="live-line"><i></i> Catalog snapshot <span id="hero-date">loading</span></div>
+      </div>
+    </section>
+
+    <section class="finder-section" id="finder">
+      <div class="section-heading">
+        <p class="eyebrow">01 / Workload finder</p>
+        <h2>What are you trying to run?</h2>
+        <p>Use the quick presets, then tune the constraints that actually matter.</p>
+      </div>
+
+      <div class="finder-layout">
+        <form id="workload-form" class="control-panel">
+          <fieldset>
+            <legend>Workload</legend>
+            <div class="preset-grid" id="preset-grid">
+              <button type="button" class="preset active" data-preset="llm-inference"><b>LLM inference</b><span>Serve or explore a model</span></button>
+              <button type="button" class="preset" data-preset="fine-tuning"><b>Fine-tuning</b><span>LoRA, QLoRA, full tune</span></button>
+              <button type="button" class="preset" data-preset="training"><b>Model training</b><span>Multi-GPU throughput</span></button>
+              <button type="button" class="preset" data-preset="rendering"><b>3D / rendering</b><span>CUDA and large scenes</span></button>
+              <button type="button" class="preset" data-preset="hpc"><b>HPC / simulation</b><span>Reliability and bandwidth</span></button>
+              <button type="button" class="preset" data-preset="custom"><b>Custom</b><span>Set constraints directly</span></button>
+            </div>
+          </fieldset>
+
+          <div class="field-row">
+            <label>
+              <span>Model / working set</span>
+              <select id="model-size">
+                <option value="8">Up to 8B parameters</option>
+                <option value="14">9–14B parameters</option>
+                <option value="32">15–32B parameters</option>
+                <option value="70" selected>33–70B parameters</option>
+                <option value="120">71–120B parameters</option>
+                <option value="200">120B+ / very large</option>
+              </select>
+            </label>
+            <label>
+              <span>Precision</span>
+              <select id="precision">
+                <option value="0.55">4-bit quantized</option>
+                <option value="1.1" selected>8-bit</option>
+                <option value="2.2">FP16 / BF16</option>
+                <option value="4.4">FP32</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="field-row">
+            <label>
+              <span>Minimum GPUs</span>
+              <select id="min-gpus">
+                <option value="1" selected>1 GPU</option>
+                <option value="2">2 GPUs</option>
+                <option value="4">4 GPUs</option>
+                <option value="8">8 GPUs</option>
+              </select>
+            </label>
+            <label>
+              <span>Monthly budget</span>
+              <div class="input-with-unit"><span>€</span><input id="budget" type="number" min="0" step="100" value="2500" aria-label="Monthly budget in euros"></div>
+            </label>
+          </div>
+
+          <label class="range-label">
+            <span><span>Memory headroom</span><output id="headroom-output">20%</output></span>
+            <input id="headroom" type="range" min="0" max="60" step="5" value="20">
+          </label>
+
+          <label class="check-label"><input id="require-cuda" type="checkbox" checked><span><b>Require CUDA</b><small>Exclude non-NVIDIA accelerators</small></span></label>
+          <label class="check-label"><input id="prefer-ecc" type="checkbox"><span><b>Prefer ECC / HBM</b><small>Useful for long training and scientific jobs</small></span></label>
+
+          <button class="primary-button full" type="submit">Rank configurations <span>→</span></button>
+        </form>
+
+        <div class="results-panel" aria-live="polite">
+          <div class="results-topline">
+            <span>Ranked matches</span>
+            <small id="requirement-summary">Calculating memory requirement…</small>
+          </div>
+          <div id="results" class="results-list">
+            <div class="loading-card">Loading current catalog…</div>
+          </div>
+          <p class="method-note">Fit is an explainable heuristic based on memory capacity, GPU count, interconnect, workload class, and observed monthly price. It is not a performance benchmark.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="catalog-section" id="catalog">
+      <div class="section-heading catalog-heading">
+        <div>
+          <p class="eyebrow">02 / Reference table</p>
+          <h2>Every observed configuration.</h2>
+        </div>
+        <div class="catalog-actions">
+          <label class="search-box"><span>⌕</span><input id="catalog-search" type="search" placeholder="Search GPU, CPU, memory…"></label>
+          <select id="catalog-sort" aria-label="Sort catalog">
+            <option value="price-asc">Lowest price</option>
+            <option value="vram-desc">Most VRAM / GPU</option>
+            <option value="gpu-desc">Most GPUs</option>
+            <option value="name-asc">GPU name</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>GPU</th><th>Config</th><th>VRAM / GPU</th><th>Host</th><th>Per GPU / mo</th><th>Total / mo</th><th></th></tr></thead>
+          <tbody id="catalog-body"></tbody>
+        </table>
+      </div>
+      <div class="data-footer">
+        <p id="data-provenance">Loading source metadata…</p>
+        <div><a href="data/leadergpu_offers.json">JSON</a><a href="data/leadergpu_offers.csv">CSV</a><a href="https://www.leadergpu.com/#choose-best" target="_blank" rel="noopener">Source ↗</a></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Compute Compass is an independent reference tool and is not affiliated with LeaderGPU.</p>
+    <p>Prices exclude VAT. Verify availability and final pricing with the provider.</p>
+  </footer>
+  <script src="app.js"></script>
+</body>
+</html>
+

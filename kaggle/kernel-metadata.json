@@ -1,0 +1,15 @@
+{
+  "id": "athviii/leadergpu-catalog-scraper",
+  "title": "leadergpu-catalog-scraper",
+  "code_file": "scrape_leadergpu.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_internet": true,
+  "dataset_sources": [],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}
+
