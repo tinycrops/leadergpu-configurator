@@ -1,217 +1,216 @@
 "use strict";
 
-const state = {
-  catalog: null,
-  preset: "llm-inference",
-};
+const state = { catalog: null, preset: "llm-inference" };
+const $ = (selector) => document.querySelector(selector);
+const money = (value) => `$${Number(value).toLocaleString("en-US", { minimumFractionDigits: value < 10 ? 2 : 0, maximumFractionDigits: value < 10 ? 2 : 0 })}`;
 
 const presets = {
-  "llm-inference": { model: 70, precision: 0.55, gpus: 1, budget: 1200, headroom: 20, cuda: true, ecc: false },
-  "fine-tuning": { model: 32, precision: 1.1, gpus: 1, budget: 2000, headroom: 30, cuda: true, ecc: false },
-  training: { model: 70, precision: 4.4, gpus: 4, budget: 7000, headroom: 35, cuda: true, ecc: true },
-  rendering: { model: 14, precision: 1.1, gpus: 1, budget: 800, headroom: 15, cuda: true, ecc: false },
-  hpc: { model: 32, precision: 2.2, gpus: 2, budget: 5000, headroom: 35, cuda: true, ecc: true },
-  custom: null,
+  "llm-inference": { model: 70, precision: 0.55, gpus: 1, hours: 6, headroom: 20, description: "Run a 70B language model for an evening of local API experiments" },
+  "fine-tuning": { model: 32, precision: 1.1, gpus: 1, hours: 12, headroom: 30, description: "Fine-tune a 32B model with QLoRA on a private dataset" },
+  training: { model: 70, precision: 4.4, gpus: 8, hours: 72, headroom: 35, description: "Train a 70B model across eight GPUs for three days" },
+  rendering: { model: 14, precision: 1.1, gpus: 1, hours: 4, headroom: 15, description: "Render a batch of high-resolution video and image assets" },
 };
 
-const $ = (selector) => document.querySelector(selector);
-const euro = (value) => value == null ? "—" : `€${Number(value).toLocaleString("en-US")}`;
+function inferJobDescription(text) {
+  const lower = text.toLowerCase();
+  const inferred = {};
+  const model = lower.match(/(\d+(?:\.\d+)?)\s*b(?:illion)?\b/);
+  if (model) {
+    const size = Number(model[1]);
+    inferred.model = [8, 14, 32, 70, 120, 200].find((value) => size <= value) || 200;
+  }
+  const gpuCount = lower.match(/(\d+)\s*(?:x\s*)?(?:gpu|gpus)/);
+  if (gpuCount) inferred.gpus = [1, 2, 4, 8].reduce((best, value) => Math.abs(value - Number(gpuCount[1])) < Math.abs(best - Number(gpuCount[1])) ? value : best, 1);
+  const hours = lower.match(/(\d+(?:\.\d+)?)\s*(hour|hours|hr|hrs)\b/);
+  const days = lower.match(/(\d+(?:\.\d+)?)\s*(day|days)\b/);
+  if (hours) inferred.hours = Number(hours[1]);
+  else if (days) inferred.hours = Number(days[1]) * 24;
+  if (/(4[\s-]?bit|int4|qlora)/.test(lower)) inferred.precision = 0.55;
+  else if (/(8[\s-]?bit|int8)/.test(lower)) inferred.precision = 1.1;
+  else if (/(fp16|bf16|half precision)/.test(lower)) inferred.precision = 2.2;
+  else if (/fp32/.test(lower)) inferred.precision = 4.4;
+  if (/(fine.?tun|qlora|lora)/.test(lower)) inferred.workload = "fine-tuning";
+  else if (/(train|pretrain)/.test(lower)) inferred.workload = "training";
+  else if (/(render|image|video|diffusion|flux)/.test(lower)) inferred.workload = "rendering";
+  else if (/(infer|serve|api|chat|run|experiment)/.test(lower)) inferred.workload = "llm-inference";
+  return inferred;
+}
+
+function applyInference(inferred) {
+  if (inferred.workload) {
+    state.preset = inferred.workload;
+    document.querySelectorAll(".preset").forEach((button) => button.classList.toggle("active", button.dataset.preset === inferred.workload));
+  }
+  if (inferred.model) $("#model-size").value = inferred.model;
+  if (inferred.precision) $("#precision").value = inferred.precision;
+  if (inferred.gpus) $("#min-gpus").value = inferred.gpus;
+  if (inferred.hours) $("#runtime-hours").value = inferred.hours;
+}
 
 function applyPreset(name) {
   state.preset = name;
   document.querySelectorAll(".preset").forEach((button) => button.classList.toggle("active", button.dataset.preset === name));
-  const preset = presets[name];
-  if (!preset) return;
-  $("#model-size").value = String(preset.model);
-  $("#precision").value = String(preset.precision);
-  $("#min-gpus").value = String(preset.gpus);
-  $("#budget").value = preset.budget;
-  $("#headroom").value = preset.headroom;
-  $("#require-cuda").checked = preset.cuda;
-  $("#prefer-ecc").checked = preset.ecc;
-  $("#headroom-output").textContent = `${preset.headroom}%`;
+  const p = presets[name];
+  $("#model-size").value = p.model;
+  $("#precision").value = p.precision;
+  $("#min-gpus").value = p.gpus;
+  $("#runtime-hours").value = p.hours;
+  $("#headroom").value = p.headroom;
+  $("#headroom-output").textContent = `${p.headroom}%`;
+  $("#job-description").value = p.description;
   rankAndRender();
 }
 
 function getInputs() {
   const modelB = Number($("#model-size").value);
-  const bytesPerParam = Number($("#precision").value);
-  const headroom = Number($("#headroom").value) / 100;
-  const baseMemory = modelB * bytesPerParam;
-  let multiplier = 1;
-  if (state.preset === "fine-tuning") multiplier = 1.45;
-  if (state.preset === "training") multiplier = 2.5;
-  if (state.preset === "rendering") multiplier = 0.8;
-  if (state.preset === "hpc") multiplier = 1.25;
+  const bytes = Number($("#precision").value);
+  const workloadMultiplier = state.preset === "fine-tuning" ? 1.45 : state.preset === "training" ? 2.5 : state.preset === "rendering" ? 0.8 : 1;
   return {
-    modelB,
-    requiredVram: Math.max(8, baseMemory * multiplier * (1 + headroom)),
-    minGpus: Number($("#min-gpus").value),
-    budget: Number($("#budget").value) || Infinity,
-    requireCuda: $("#require-cuda").checked,
-    preferEcc: $("#prefer-ecc").checked,
+    requiredVram: Math.max(8, modelB * bytes * workloadMultiplier * (1 + Number($("#headroom").value) / 100)),
+    count: Number($("#min-gpus").value),
+    hours: Math.max(.1, Number($("#runtime-hours").value) || 1),
+    managed: $("#prefer-managed").checked,
+    marketplace: $("#allow-marketplace").checked,
     workload: state.preset,
   };
 }
 
-function configurationFor(offer, inputs) {
-  const neededByMemory = Math.max(1, Math.ceil(inputs.requiredVram / offer.vram_per_gpu_gb));
-  const count = Math.max(inputs.minGpus, neededByMemory, offer.gpu_count_min);
-  if (count > offer.gpu_count_max) return null;
-  const exactListedTotal = count === offer.gpu_count_min ? offer.monthly_total_eur : null;
-  const estimatedPrice = exactListedTotal || (offer.monthly_per_gpu_eur ? offer.monthly_per_gpu_eur * count : offer.monthly_total_eur);
-  return {
-    count,
-    totalVram: count * offer.vram_per_gpu_gb,
-    price: estimatedPrice,
-    priceEstimated: exactListedTotal == null && count !== offer.gpu_count_min,
-  };
-}
+function fitOffer(offer, inputs) {
+  if (!inputs.marketplace && offer.provider === "Vast.ai") return null;
+  if (offer.billing_granularity === "month" && offer.gpu_count !== inputs.count) return null;
+  const count = offer.billing_granularity === "month" ? offer.gpu_count : inputs.count;
+  const totalVram = offer.vram_per_gpu_gb * count;
+  if (totalVram < inputs.requiredVram) return null;
 
-function scoreOffer(offer, inputs) {
-  if (inputs.requireCuda && !offer.capabilities.supports_cuda) return null;
-  const config = configurationFor(offer, inputs);
-  if (!config) return null;
-
+  const committedCost = offer.billing_granularity === "month"
+    ? offer.hourly_usd * 730
+    : offer.hourly_usd * count * inputs.hours;
+  let score = 80;
   const reasons = [];
-  let score = 50;
-  const memoryRatio = config.totalVram / inputs.requiredVram;
-  if (memoryRatio >= 1 && memoryRatio <= 1.45) {
-    score += 24;
-    reasons.push("right-sized memory");
-  } else if (memoryRatio > 1.45 && memoryRatio <= 2.5) {
-    score += 15;
-    reasons.push("ample memory");
-  } else if (memoryRatio > 2.5) {
-    score += 6;
-    reasons.push("large memory reserve");
-  } else {
-    score -= 40;
-  }
+  const memoryRatio = totalVram / inputs.requiredVram;
+  if (memoryRatio <= 1.4) { score += 12; reasons.push("right-sized VRAM"); }
+  else if (memoryRatio <= 2.2) { score += 7; reasons.push("healthy headroom"); }
+  else { score -= 5; reasons.push("extra capacity"); }
 
-  if (config.price <= inputs.budget) {
-    const budgetEfficiency = 1 - Math.min(1, config.price / inputs.budget);
-    score += 10 + budgetEfficiency * 10;
-    reasons.push("within budget");
-  } else {
-    score -= Math.min(35, ((config.price - inputs.budget) / inputs.budget) * 45);
-    reasons.push("over budget");
-  }
-
-  if (inputs.preferEcc && offer.capabilities.ecc_memory) {
-    score += 10;
-    reasons.push("ECC / HBM memory");
-  } else if (inputs.preferEcc) {
-    score -= 8;
-  }
-
-  if (config.count > 1 && offer.capabilities.supports_nvlink) {
-    score += 10;
-    reasons.push("high-bandwidth interconnect");
-  }
-
-  if (inputs.workload === "rendering" && offer.capabilities.consumer_gpu) {
-    score += 11;
-    reasons.push("strong workstation value");
-  }
-  if (["training", "hpc"].includes(inputs.workload) && offer.capabilities.datacenter_gpu) {
-    score += 9;
-    reasons.push("datacenter class");
-  }
-  if (inputs.workload === "llm-inference" && offer.vram_per_gpu_gb >= 48) {
-    score += 7;
-    reasons.push("fewer model splits");
-  }
-
-  const pricePenalty = Math.log10(Math.max(1, config.price)) * 2;
-  score -= pricePenalty;
-  return { offer, config, score: Math.max(1, Math.min(99, Math.round(score))), reasons: reasons.slice(0, 3) };
+  if (offer.billing_granularity === "second") { score += 7; reasons.push("pay by the second"); }
+  if (offer.service_model === "serverless" && inputs.managed) { score += 10; reasons.push("scales to zero"); }
+  if (offer.provider === "Vast.ai") { score += 5; reasons.push("market median"); }
+  if (offer.billing_granularity === "month" && inputs.hours < 500) { score -= 32; reasons.push("monthly commitment"); }
+  if (inputs.workload === "training" && ["H100", "H200", "B200", "A100 80GB"].includes(offer.gpu)) { score += 8; reasons.push("training-class GPU"); }
+  if (inputs.workload === "rendering" && offer.architecture !== "Hopper") { score += 4; reasons.push("render-friendly value"); }
+  score -= Math.log10(Math.max(1, committedCost)) * 3;
+  return { offer, count, totalVram, cost: committedCost, score: Math.round(Math.max(1, Math.min(99, score))), reasons: reasons.slice(0, 3) };
 }
 
 function rankOffers(offers, inputs) {
-  return offers.map((offer) => scoreOffer(offer, inputs)).filter(Boolean).sort((a, b) => b.score - a.score || a.config.price - b.config.price);
+  return offers.map((offer) => fitOffer(offer, inputs)).filter(Boolean).sort((a, b) => b.score - a.score || a.cost - b.cost);
 }
 
 function rankAndRender() {
   if (!state.catalog) return;
   const inputs = getInputs();
-  $("#requirement-summary").textContent = `~${Math.ceil(inputs.requiredVram)} GB target · ${inputs.minGpus}+ GPU`;
-  const ranked = rankOffers(state.catalog.offers, inputs).slice(0, 5);
+  $("#requirement-summary").textContent = `~${Math.ceil(inputs.requiredVram)} GB VRAM · ${inputs.count} GPU · ${inputs.hours}h`;
+  const ranked = rankOffers(state.catalog.offers, inputs).slice(0, 6);
   $("#results").innerHTML = ranked.length ? ranked.map((item, index) => {
-    const qualifier = item.config.priceEstimated ? "estimated" : item.offer.monthly_total_is_from ? "from" : "listed";
+    const scope = item.offer.price_scope === "gpu_only" ? " + CPU/RAM" : "";
     return `
       <article class="result-card">
         <div class="rank">0${index + 1}</div>
         <div>
-          <h3 class="result-name">${item.config.count}× ${item.offer.gpu}</h3>
-          <div class="result-meta">${item.config.totalVram} GB aggregate VRAM · ${item.offer.ram} host RAM</div>
+          <div class="provider-kicker">${item.offer.provider} · ${item.offer.service_model}</div>
+          <h3 class="result-name">${item.count}× ${item.offer.gpu}</h3>
+          <div class="result-meta">${item.totalVram} GB VRAM · ${money(item.offer.hourly_usd)}/${item.offer.billing_granularity === "month" ? "server hr equivalent" : "GPU hr"}${scope}</div>
           <div class="reason-list">${item.reasons.map((reason) => `<span class="reason">${reason}</span>`).join("")}</div>
           <div class="fit-bar" aria-label="${item.score}% fit"><i style="width:${item.score}%"></i></div>
         </div>
         <div class="result-price">
-          <b>${item.offer.monthly_total_is_from || item.config.priceEstimated ? "from " : ""}${euro(item.config.price)}</b>
-          <small>${qualifier} / month · ${item.score}% fit</small>
-          <a class="result-link" href="${item.offer.detail_url}" target="_blank" rel="noopener">View offer ↗</a>
+          <b>${money(item.cost)}</b>
+          <small>estimated job cost · ${item.score}% fit</small>
+          <a class="launch-link" href="${item.offer.launch_url}" target="_blank" rel="noopener">Launch path ↗</a>
         </div>
       </article>`;
-  }).join("") : '<div class="loading-card">No configuration satisfies these constraints. Increase the budget or reduce the memory/GPU requirement.</div>';
+  }).join("") : '<div class="loading-card">No current offer fits this memory and GPU-count combination.</div>';
+
+  const monthly = state.catalog.offers.find((offer) => offer.provider === "LeaderGPU" && offer.gpu === "RTX 4090" && offer.gpu_count === 1);
+  const hourly = state.catalog.offers.filter((offer) => offer.gpu === "RTX 4090" && offer.provider !== "LeaderGPU").sort((a, b) => a.hourly_usd - b.hourly_usd)[0];
+  if (monthly && hourly) {
+    const monthlyBill = monthly.hourly_usd * 730;
+    const shortBill = hourly.hourly_usd * inputs.hours;
+    $("#idle-example").textContent = `${Math.round(monthlyBill / shortBill)}×`;
+  }
+}
+
+function renderProviders() {
+  const providers = [...new Set(state.catalog.offers.map((offer) => offer.provider))].sort();
+  $("#provider-filter").innerHTML = '<option value="">All providers</option>' + providers.map((provider) => `<option>${provider}</option>`).join("");
+  const counts = Object.fromEntries(providers.map((provider) => [provider, state.catalog.offers.filter((offer) => offer.provider === provider).length]));
+  $("#provider-legend").innerHTML = providers.map((provider) => `<button type="button" data-provider="${provider}"><b>${provider}</b><span>${counts[provider]} offers</span></button>`).join("");
+  $("#provider-legend").addEventListener("click", (event) => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    $("#provider-filter").value = button.dataset.provider;
+    renderCatalog();
+  });
 }
 
 function renderCatalog() {
-  const query = $("#catalog-search").value.trim().toLowerCase();
+  if (!state.catalog) return;
+  const query = $("#catalog-search").value.toLowerCase();
+  const provider = $("#provider-filter").value;
+  let offers = state.catalog.offers.filter((offer) =>
+    (!provider || offer.provider === provider) &&
+    `${offer.provider} ${offer.gpu} ${offer.service_model}`.toLowerCase().includes(query)
+  );
   const sort = $("#catalog-sort").value;
-  let offers = state.catalog.offers.filter((offer) => JSON.stringify(offer).toLowerCase().includes(query));
-  offers = [...offers].sort((a, b) => {
-    if (sort === "vram-desc") return b.vram_per_gpu_gb - a.vram_per_gpu_gb;
-    if (sort === "gpu-desc") return b.gpu_count_max - a.gpu_count_max;
-    if (sort === "name-asc") return a.gpu.localeCompare(b.gpu);
-    return (a.monthly_total_eur || Infinity) - (b.monthly_total_eur || Infinity);
-  });
+  offers.sort((a, b) => sort === "vram-desc"
+    ? b.total_vram_gb - a.total_vram_gb
+    : sort === "provider-asc"
+      ? a.provider.localeCompare(b.provider) || a.hourly_usd - b.hourly_usd
+      : a.hourly_usd - b.hourly_usd
+  );
   $("#catalog-body").innerHTML = offers.map((offer) => `
     <tr>
-      <td><strong>${offer.gpu}</strong><small>${offer.category.split("—")[1]?.trim() || offer.category}</small></td>
-      <td><strong>${offer.gpu_count_min === offer.gpu_count_max ? offer.gpu_count_min : `${offer.gpu_count_min}–${offer.gpu_count_max}`}×</strong><small>${offer.interconnect}</small></td>
-      <td><strong>${offer.vram_per_gpu_gb} GB</strong><small>${offer.memory_type}</small></td>
-      <td><strong>${offer.ram} RAM</strong><small>${offer.cpu}</small></td>
-      <td class="price-cell">${offer.monthly_per_gpu_is_from ? "from " : ""}${euro(offer.monthly_per_gpu_eur)}</td>
-      <td class="price-cell">${offer.monthly_total_is_from ? "from " : ""}${euro(offer.monthly_total_eur)}</td>
-      <td><a class="table-link" href="${offer.detail_url}" target="_blank" rel="noopener">View ↗</a></td>
+      <td><strong>${offer.provider}</strong><small>${offer.availability}</small></td>
+      <td><strong>${offer.gpu_count > 1 ? `${offer.gpu_count}× ` : ""}${offer.gpu}</strong><small>${offer.architecture}</small></td>
+      <td><strong>${offer.service_model}</strong><small>${offer.price_scope === "gpu_only" ? "GPU only" : "Instance / server"}</small></td>
+      <td><strong>${offer.total_vram_gb} GB</strong><small>${offer.vram_per_gpu_gb} GB / GPU</small></td>
+      <td class="price-cell"><strong>${offer.native_price}</strong>${offer.market_low_usd != null ? `<small>live low ${money(offer.market_low_usd)}/hr</small>` : `<small>${money(offer.hourly_usd)}/hr normalized</small>`}</td>
+      <td class="price-cell"><strong>${money(offer.monthly_730h_usd)}</strong><small>at continuous use</small></td>
+      <td><a class="table-link" href="${offer.launch_url}" target="_blank" rel="noopener">Launch ↗</a><a class="source-link" href="${offer.source_url}" target="_blank" rel="noopener">source</a></td>
     </tr>`).join("");
 }
 
 async function loadCatalog() {
   try {
-    const response = await fetch("data/leadergpu_offers.json", { cache: "no-cache" });
+    const response = await fetch("data/compute_offers.json", { cache: "no-cache" });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     state.catalog = await response.json();
-    const prices = state.catalog.offers.map((offer) => offer.monthly_total_eur).filter(Number.isFinite);
+    $("#hero-provider-count").textContent = state.catalog.provider_count;
     $("#hero-offer-count").textContent = state.catalog.offer_count;
-    $("#hero-price-range").textContent = `${euro(Math.min(...prices))}–${euro(Math.max(...prices))}`;
     const fetched = new Date(state.catalog.fetched_at);
     $("#hero-date").textContent = fetched.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-    $("#data-provenance").textContent = `Scraped ${fetched.toLocaleString()} · ${state.catalog.offer_count} offers · EUR/month · VAT excluded`;
+    $("#data-provenance").textContent = `Kaggle snapshot ${fetched.toLocaleString()} · ${state.catalog.offer_count} observations · 730h monthly normalization · EUR/USD ${state.catalog.eur_usd}`;
+    renderProviders();
     renderCatalog();
     rankAndRender();
   } catch (error) {
-    $("#results").innerHTML = `<div class="loading-card">Could not load catalog data: ${error.message}</div>`;
-    $("#data-provenance").textContent = "Catalog data unavailable.";
+    $("#results").innerHTML = `<div class="loading-card">Could not load compute index: ${error.message}</div>`;
   }
 }
 
 document.querySelectorAll(".preset").forEach((button) => button.addEventListener("click", () => applyPreset(button.dataset.preset)));
-$("#workload-form").addEventListener("submit", (event) => { event.preventDefault(); rankAndRender(); });
+$("#workload-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  applyInference(inferJobDescription($("#job-description").value));
+  rankAndRender();
+});
 $("#workload-form").addEventListener("input", (event) => {
   if (event.target.id === "headroom") $("#headroom-output").textContent = `${event.target.value}%`;
-  if (!event.target.closest(".primary-button")) {
-    state.preset = "custom";
-    document.querySelectorAll(".preset").forEach((button) => button.classList.toggle("active", button.dataset.preset === "custom"));
-    rankAndRender();
-  }
+  if (event.target.id !== "job-description") rankAndRender();
 });
 $("#catalog-search").addEventListener("input", renderCatalog);
+$("#provider-filter").addEventListener("change", renderCatalog);
 $("#catalog-sort").addEventListener("change", renderCatalog);
-
 loadCatalog();
 
-if (typeof module !== "undefined") module.exports = { configurationFor, scoreOffer, rankOffers };
-
+if (typeof module !== "undefined") module.exports = { fitOffer, rankOffers, inferJobDescription };

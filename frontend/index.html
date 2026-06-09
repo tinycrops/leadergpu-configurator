@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Find the best LeaderGPU compute configuration for your AI, rendering, or HPC workload.">
-  <title>Compute Compass — LeaderGPU configuration finder</title>
+  <meta name="description" content="Describe a compute job, compare live GPU prices, and launch the right machine.">
+  <title>LaunchSpec — Describe the job. Launch the machine.</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -12,57 +12,67 @@
 </head>
 <body>
   <header class="site-header">
-    <a class="brand" href="#top" aria-label="Compute Compass home">
-      <span class="brand-mark">CC</span>
-      <span>Compute Compass</span>
+    <a class="brand" href="#top" aria-label="LaunchSpec home">
+      <span class="brand-mark">LS</span>
+      <span>LaunchSpec</span>
     </a>
     <nav>
-      <a href="#finder">Finder</a>
-      <a href="#catalog">Catalog</a>
-      <a class="nav-cta" href="data/leadergpu_offers.csv">Download CSV</a>
+      <a href="#finder">Spec a job</a>
+      <a href="#compare">Compare</a>
+      <a class="nav-cta" href="data/compute_offers.csv">Get the data</a>
     </nav>
   </header>
 
   <main id="top">
     <section class="hero">
       <div class="hero-copy">
-        <p class="eyebrow">Independent configuration explorer</p>
-        <h1>Describe the job.<br><span>Find the machine.</span></h1>
-        <p class="lede">Turn model size, workload shape, and budget into a ranked LeaderGPU shortlist. No account, no opaque quote form.</p>
-        <a class="primary-button" href="#finder">Configure a workload <span>↓</span></a>
+        <p class="eyebrow">A compute router for people with work to do</p>
+        <h1>Describe the job.<br><span>Launch the machine.</span></h1>
+        <p class="lede">One workload spec. Live prices across serverless, cloud, marketplace, and bare-metal providers. The machine should fit the job, not the other way around.</p>
+        <a class="primary-button" href="#finder">Spec a job <span>↓</span></a>
+        <p class="made-for">Built fast for a conversation with <a href="https://www.tiktok.com/@thecybersecrets" target="_blank" rel="noopener">@thecybersecrets ↗</a></p>
       </div>
       <div class="hero-panel" aria-label="Catalog overview">
         <div class="signal-grid"></div>
         <div class="stat">
-          <span id="hero-offer-count">—</span>
-          <small>GPU families indexed</small>
+          <span id="hero-provider-count">—</span>
+          <small>providers connected</small>
         </div>
         <div class="stat">
-          <span id="hero-price-range">—</span>
-          <small>observed monthly range</small>
+          <span id="hero-offer-count">—</span>
+          <small>current price observations</small>
         </div>
-        <div class="live-line"><i></i> Catalog snapshot <span id="hero-date">loading</span></div>
+        <div class="live-line"><i></i> Kaggle CPU index <span id="hero-date">loading</span></div>
       </div>
+    </section>
+
+    <section class="thesis-strip">
+      <p>Kaggle is piloting community-built benchmarks.</p>
+      <strong>The next layer is obvious: benchmark the job, route the compute, launch it.</strong>
+      <a href="https://www.kaggle.com/discussions/product-announcements/667898" target="_blank" rel="noopener">Read announcement ↗</a>
     </section>
 
     <section class="finder-section" id="finder">
       <div class="section-heading">
-        <p class="eyebrow">01 / Workload finder</p>
-        <h2>What are you trying to run?</h2>
-        <p>Use the quick presets, then tune the constraints that actually matter.</p>
+        <p class="eyebrow">01 / Job specification</p>
+        <h2>What needs to happen?</h2>
+        <p>Start with intent. Expose hardware only where it changes the answer.</p>
       </div>
 
       <div class="finder-layout">
         <form id="workload-form" class="control-panel">
+          <label class="job-prompt">
+            <span>Describe the job</span>
+            <textarea id="job-description" rows="3" placeholder="Fine-tune a 70B model with QLoRA for six hours…">Run a 70B language model for an evening of local API experiments</textarea>
+          </label>
+
           <fieldset>
-            <legend>Workload</legend>
-            <div class="preset-grid" id="preset-grid">
-              <button type="button" class="preset active" data-preset="llm-inference"><b>LLM inference</b><span>Serve or explore a model</span></button>
-              <button type="button" class="preset" data-preset="fine-tuning"><b>Fine-tuning</b><span>LoRA, QLoRA, full tune</span></button>
-              <button type="button" class="preset" data-preset="training"><b>Model training</b><span>Multi-GPU throughput</span></button>
-              <button type="button" class="preset" data-preset="rendering"><b>3D / rendering</b><span>CUDA and large scenes</span></button>
-              <button type="button" class="preset" data-preset="hpc"><b>HPC / simulation</b><span>Reliability and bandwidth</span></button>
-              <button type="button" class="preset" data-preset="custom"><b>Custom</b><span>Set constraints directly</span></button>
+            <legend>Closest workload</legend>
+            <div class="preset-grid">
+              <button type="button" class="preset active" data-preset="llm-inference"><b>LLM inference</b><span>Serve or explore</span></button>
+              <button type="button" class="preset" data-preset="fine-tuning"><b>Fine-tuning</b><span>LoRA / QLoRA</span></button>
+              <button type="button" class="preset" data-preset="training"><b>Training</b><span>Throughput first</span></button>
+              <button type="button" class="preset" data-preset="rendering"><b>Image / video</b><span>Render and generate</span></button>
             </div>
           </fieldset>
 
@@ -70,19 +80,19 @@
             <label>
               <span>Model / working set</span>
               <select id="model-size">
-                <option value="8">Up to 8B parameters</option>
-                <option value="14">9–14B parameters</option>
-                <option value="32">15–32B parameters</option>
-                <option value="70" selected>33–70B parameters</option>
-                <option value="120">71–120B parameters</option>
-                <option value="200">120B+ / very large</option>
+                <option value="8">Up to 8B</option>
+                <option value="14">9–14B</option>
+                <option value="32">15–32B</option>
+                <option value="70" selected>33–70B</option>
+                <option value="120">71–120B</option>
+                <option value="200">120B+</option>
               </select>
             </label>
             <label>
               <span>Precision</span>
               <select id="precision">
-                <option value="0.55">4-bit quantized</option>
-                <option value="1.1" selected>8-bit</option>
+                <option value="0.55" selected>4-bit</option>
+                <option value="1.1">8-bit</option>
                 <option value="2.2">FP16 / BF16</option>
                 <option value="4.4">FP32</option>
               </select>
@@ -91,7 +101,7 @@
 
           <div class="field-row">
             <label>
-              <span>Minimum GPUs</span>
+              <span>GPU count</span>
               <select id="min-gpus">
                 <option value="1" selected>1 GPU</option>
                 <option value="2">2 GPUs</option>
@@ -100,8 +110,8 @@
               </select>
             </label>
             <label>
-              <span>Monthly budget</span>
-              <div class="input-with-unit"><span>€</span><input id="budget" type="number" min="0" step="100" value="2500" aria-label="Monthly budget in euros"></div>
+              <span>Expected runtime</span>
+              <div class="input-with-unit"><input id="runtime-hours" type="number" min=".1" step=".5" value="6"><span>hours</span></div>
             </label>
           </div>
 
@@ -110,58 +120,70 @@
             <input id="headroom" type="range" min="0" max="60" step="5" value="20">
           </label>
 
-          <label class="check-label"><input id="require-cuda" type="checkbox" checked><span><b>Require CUDA</b><small>Exclude non-NVIDIA accelerators</small></span></label>
-          <label class="check-label"><input id="prefer-ecc" type="checkbox"><span><b>Prefer ECC / HBM</b><small>Useful for long training and scientific jobs</small></span></label>
+          <label class="check-label"><input id="prefer-managed" type="checkbox" checked><span><b>Prefer low-ops launch</b><small>Reward serverless and managed cloud paths</small></span></label>
+          <label class="check-label"><input id="allow-marketplace" type="checkbox" checked><span><b>Include marketplaces</b><small>Cheaper, with more machine-to-machine variance</small></span></label>
 
-          <button class="primary-button full" type="submit">Rank configurations <span>→</span></button>
+          <button class="primary-button full" type="submit">Find and launch <span>→</span></button>
         </form>
 
         <div class="results-panel" aria-live="polite">
           <div class="results-topline">
-            <span>Ranked matches</span>
-            <small id="requirement-summary">Calculating memory requirement…</small>
+            <span>Best launch paths</span>
+            <small id="requirement-summary">Calculating requirement…</small>
           </div>
           <div id="results" class="results-list">
-            <div class="loading-card">Loading current catalog…</div>
+            <div class="loading-card">Loading the current compute market…</div>
           </div>
-          <p class="method-note">Fit is an explainable heuristic based on memory capacity, GPU count, interconnect, workload class, and observed monthly price. It is not a performance benchmark.</p>
+          <p class="method-note">Prices are estimates from provider-published rates or live marketplace observations. Modal excludes separately billed CPU/RAM. Transfer, storage, tax, region, availability, and startup time can change the final bill.</p>
         </div>
       </div>
     </section>
 
-    <section class="catalog-section" id="catalog">
+    <section class="insight-section">
+      <div>
+        <p class="eyebrow">The expensive mistake</p>
+        <h2>Paying for idle time.</h2>
+      </div>
+      <div class="insight-copy">
+        <p>A monthly server can look cheap per hour after dividing by 730. That number is only real when you keep it busy for 730 hours.</p>
+        <div class="insight-metric"><span id="idle-example">—</span><small>example premium for a short job</small></div>
+      </div>
+    </section>
+
+    <section class="catalog-section" id="compare">
       <div class="section-heading catalog-heading">
         <div>
-          <p class="eyebrow">02 / Reference table</p>
-          <h2>Every observed configuration.</h2>
+          <p class="eyebrow">02 / Price index</p>
+          <h2>Same GPU. Different economics.</h2>
         </div>
         <div class="catalog-actions">
-          <label class="search-box"><span>⌕</span><input id="catalog-search" type="search" placeholder="Search GPU, CPU, memory…"></label>
+          <label class="search-box"><span>⌕</span><input id="catalog-search" type="search" placeholder="Search GPU or provider…"></label>
+          <select id="provider-filter" aria-label="Filter provider"><option value="">All providers</option></select>
           <select id="catalog-sort" aria-label="Sort catalog">
-            <option value="price-asc">Lowest price</option>
-            <option value="vram-desc">Most VRAM / GPU</option>
-            <option value="gpu-desc">Most GPUs</option>
-            <option value="name-asc">GPU name</option>
+            <option value="price-asc">Lowest hourly</option>
+            <option value="vram-desc">Most VRAM</option>
+            <option value="provider-asc">Provider</option>
           </select>
         </div>
       </div>
 
+      <div class="provider-legend" id="provider-legend"></div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>GPU</th><th>Config</th><th>VRAM / GPU</th><th>Host</th><th>Per GPU / mo</th><th>Total / mo</th><th></th></tr></thead>
+          <thead><tr><th>Provider</th><th>GPU</th><th>Model</th><th>VRAM</th><th>Observed rate</th><th>730h equivalent</th><th></th></tr></thead>
           <tbody id="catalog-body"></tbody>
         </table>
       </div>
       <div class="data-footer">
         <p id="data-provenance">Loading source metadata…</p>
-        <div><a href="data/leadergpu_offers.json">JSON</a><a href="data/leadergpu_offers.csv">CSV</a><a href="https://www.leadergpu.com/#choose-best" target="_blank" rel="noopener">Source ↗</a></div>
+        <div><a href="data/compute_offers.json">JSON</a><a href="data/compute_offers.csv">CSV</a></div>
       </div>
     </section>
   </main>
 
   <footer>
-    <p>Compute Compass is an independent reference tool and is not affiliated with LeaderGPU.</p>
-    <p>Prices exclude VAT. Verify availability and final pricing with the provider.</p>
+    <p>LaunchSpec is an independent prototype. No provider paid to be here.</p>
+    <p>Built on a Kaggle CPU kernel. Verify price and availability before launch.</p>
   </footer>
   <script src="app.js"></script>
 </body>

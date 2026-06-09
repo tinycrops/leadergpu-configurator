@@ -1,7 +1,7 @@
 {
-  "id": "athviii/leadergpu-catalog-scraper",
-  "title": "leadergpu-catalog-scraper",
-  "code_file": "scrape_leadergpu.py",
+  "id": "athviii/launchspec-gpu-price-index",
+  "title": "launchspec-gpu-price-index",
+  "code_file": "scrape_compute_prices.py",
   "language": "python",
   "kernel_type": "script",
   "is_private": true,
